@@ -558,14 +558,26 @@ async def home():
             document.getElementById('webhookUrl').value = url;
         }
 
-        function copyUrl(event) {
+        function copyUrl() {
             const input = document.getElementById('webhookUrl');
             input.select();
-            document.execCommand('copy');
-            if(event) {
+            
+            try {
+                document.execCommand('copy');
+                
+                // Update button text
                 const btn = event.target;
-                btn.textContent = 'Copied!';
-                setTimeout(() => btn.textContent = 'Copy', 1500);
+                const originalText = btn.textContent;
+                btn.textContent = '✓ Copied!';
+                btn.style.background = '#28a745';
+                
+                setTimeout(() => {
+                    btn.textContent = originalText;
+                    btn.style.background = '';
+                }, 2000);
+            } catch (err) {
+                console.error('Failed to copy:', err);
+                alert('Failed to copy URL. Please copy manually.');
             }
         }
 
