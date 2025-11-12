@@ -1,0 +1,82 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Simple Webhook Receiver with DynamoDB
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 1024
+    Runtime: python3.13
+    Architectures:
+      - x86_64
+
+Resources:
+  # DynamoDB Table for storing webhook requests
+  WebhookRequestsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: WebhookRequests
+      BillingMode: PAY_PER_REQUEST  # On-demand pricing - no capacity planning needed
+      AttributeDefinitions:
+        - AttributeName: webhook_id
+          AttributeType: S
+        - AttributeName: request_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: webhook_id
+          KeyType: HASH   # Partition key
+        - AttributeName: request_id
+          KeyType: RANGE  # Sort key
+      TimeToLiveSpecification:
+        Enabled: true
+        AttributeName: ttl  # Auto-delete old requests after 30 days
+      Tags:
+        - Key: Application
+          Value: WebhookReceiver
+
+  # Lambda Function
+  WebhookFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: main.handler
+      Events:
+        HttpApiEvent:
+          Type: HttpApi
+          Properties:
+            Path: /{proxy+}
+            Method: ANY
+        RootHttpApiEvent:
+          Type: HttpApi
+          Properties:
+            Path: /
+            Method: ANY
+      Environment:
+        Variables:
+          USE_DYNAMODB: "true"
+          DYNAMODB_TABLE_NAME: !Ref WebhookRequestsTable
+          POWERTOOLS_SERVICE_NAME: webhook-receiver
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WebhookRequestsTable
+
+Outputs:
+  WebhookApi:
+    Description: "API Gateway endpoint URL - Open this in your browser!"
+    Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com/"
+  
+  WebhookFunction:
+    Description: "Lambda Function ARN"
+    Value: !GetAtt WebhookFunction.Arn
+  
+  WebhookFunctionIamRole:
+    Description: "IAM Role for Lambda Function"
+    Value: !GetAtt WebhookFunctionRole.Arn
+  
+  DynamoDBTable:
+    Description: "DynamoDB Table Name"
+    Value: !Ref WebhookRequestsTable
+  
+  DynamoDBTableArn:
+    Description: "DynamoDB Table ARN"
+    Value: !GetAtt WebhookRequestsTable.Arn
